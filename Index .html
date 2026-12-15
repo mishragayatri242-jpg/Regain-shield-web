@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0D1117" />
+  <title>Regain Shield</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --bg: #0D1117;
+      --surface: #161B22;
+      --surface-var: #21262D;
+      --outline: #30363D;
+      --primary: #00E676;
+      --on-primary: #003919;
+      --text: #F0F6FC;
+      --text-sec: #8B949E;
+      --danger: #FF5252;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px; max-width: 480px; margin: auto; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+    .title { font-size: 22px; font-weight: 700; display: flex; align-items: center; gap: 10px; }
+    .badge { background: var(--primary); color: var(--on-primary); padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 700; }
+    .card { background: var(--surface); border: 1px solid var(--outline); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+    .timer-display { font-size: 48px; font-weight: 800; text-align: center; color: var(--primary); margin: 16px 0; font-variant-numeric: tabular-nums; }
+    .btn { width: 100%; padding: 14px; border-radius: 12px; border: none; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+    .btn-primary { background: var(--primary); color: var(--on-primary); }
+    .btn-secondary { background: var(--surface-var); color: var(--text); }
+    .preset-row { display: flex; gap: 8px; margin-bottom: 12px; }
+    .preset-btn { flex: 1; padding: 10px; background: var(--surface-var); color: var(--text); border: 1px solid var(--outline); border-radius: 10px; cursor: pointer; font-weight: 600; }
+    .section-label { font-size: 12px; color: var(--text-sec); font-weight: 700; letter-spacing: 0.08em; margin: 16px 0 10px; }
+    .task-input-row { display: flex; gap: 8px; }
+    input { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid var(--outline); background: var(--surface-var); color: var(--text); outline: none; }
+    .task-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--surface-var); border-radius: 10px; margin-top: 8px; }
+    .focus-overlay { position: fixed; inset: 0; background: #0D1117; display: none; flex-direction: column; justify-content: center; align-items: center; padding: 24px; text-align: center; z-index: 999; }
+    .focus-overlay.active { display: flex; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="title">🛡️ Regain Shield</div>
+    <span class="badge" id="statusBadge">READY</span>
+  </div>
+
+  <!-- Focus Shield Timer Card -->
+  <div class="card">
+    <div style="font-size: 16px; font-weight: 700;">Deep Focus Lock</div>
+    <div style="font-size: 13px; color: var(--text-sec); margin-top: 4px;">Lock screen into study mode so you don't switch tabs</div>
+    
+    <div class="timer-display" id="timerDisplay">25:00</div>
+
+    <div class="preset-row">
+      <button class="preset-btn" onclick="setMinutes(25)">25m</button>
+      <button class="preset-btn" onclick="setMinutes(45)">45m</button>
+      <button class="preset-btn" onclick="setMinutes(60)">60m</button>
+    </div>
+
+    <button class="btn btn-primary" onclick="startFocusMode()">Start Shield Lock</button>
+  </div>
+
+  <!-- Study Goals / Distraction Checklist -->
+  <div class="section-label">TODAY'S LOCKED TARGETS</div>
+  <div class="card">
+    <div class="task-input-row">
+      <input type="text" id="taskInput" placeholder="e.g. Complete 1 Maths chapter..." />
+      <button class="preset-btn" style="flex: 0 0 70px; background: var(--primary); color: var(--on-primary);" onclick="addTask()">Add</button>
+    </div>
+    <div id="taskList"></div>
+  </div>
+
+  <!-- Full-Screen Focus Lock Overlay -->
+  <div class="focus-overlay" id="focusOverlay">
+    <div style="font-size: 48px; margin-bottom: 12px;">🛡️</div>
+    <h2 style="margin-bottom: 8px;">Regain Shield Active</h2>
+    <p style="color: var(--text-sec); max-width: 300px; margin-bottom: 20px;">Stay on this screen until your study session finishes. Do not open distracting apps.</p>
+    <div class="timer-display" id="overlayTimer">25:00</div>
+    <button class="btn btn-secondary" style="max-width: 220px; color: var(--danger);" onclick="stopFocusMode()">Emergency Unlock</button>
+  </div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js');
+    }
+
+    let secondsLeft = 25 * 60;
+    let timerInterval = null;
+
+    function updateDisplay() {
+      const m = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
+      const s = String(secondsLeft % 60).padStart(2, '0');
+      document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+      document.getElementById('overlayTimer').textContent = `${m}:${s}`;
+    }
+
+    function setMinutes(mins) {
+      secondsLeft = mins * 60;
+      updateDisplay();
+    }
+
+    function startFocusMode() {
+      document.getElementById('focusOverlay').classList.add('active');
+      document.getElementById('statusBadge').textContent = 'SHIELD ON';
+      if (document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      timerInterval = setInterval(() => {
+        if (secondsLeft > 0) {
+          secondsLeft--;
+          updateDisplay();
+        } else {
+          stopFocusMode();
+          alert('Session Complete! Great job.');
+        }
+      }, 1000);
+    }
+
+    function stopFocusMode() {
+      clearInterval(timerInterval);
+      document.getElementById('focusOverlay').classList.remove('active');
+      document.getElementById('statusBadge').textContent = 'READY';
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    // Local Storage Targets
+    let tasks = JSON.parse(localStorage.getItem('regain_tasks') || '[]');
+    function renderTasks() {
+      const list = document.getElementById('taskList');
+      list.innerHTML = tasks.map((t, i) => `
+        <div class="task-item">
+          <span>${t}</span>
+          <span style="color: var(--primary); cursor: pointer; font-weight: 700;" onclick="removeTask(${i})">✓ Done</span>
+        </div>
+      `).join('');
+      localStorage.setItem('regain_tasks', JSON.stringify(tasks));
+    }
+    function addTask() {
+      const inp = document.getElementById('taskInput');
+      if (inp.value.trim()) {
+        tasks.push(inp.value.trim());
+        inp.value = '';
+        renderTasks();
+      }
+    }
+    function removeTask(i) {
+      tasks.splice(i, 1);
+      renderTasks();
+    }
+    renderTasks();
+  </script>
+</body>
+</html>
